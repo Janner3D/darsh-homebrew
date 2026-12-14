@@ -1,5 +1,5 @@
 /**
- * A draft read from an item's text, end to end (Homebrew ++ lot 4) — SRD 5.2 only:
+ * A draft read from an item's text, end to end (Homebrew ++ lot 4) — SRD 5.1 only:
  *  - Thunderwave (dnd5e's SRD pack) is copied under a new identifier, `ember-wave`, WITHOUT any rule: the engine knows the push of
  *    `thunderwave`, not of this copy — the verdict says "data";
  *  - `api.mcp.lire` reads its text: the push on a failed save is proposed, read word for word; the save, the damage and the half
@@ -12,7 +12,7 @@
  * Run with the engine's runner: `node tools/scenario.mjs "../Foundry dnd5e homebrew/tools/scenarios"` (from the engine's repository).
  */
 const ID = "ember-wave";
-const THUNDERWAVE = "Compendium.dnd5e.spells24.Item.phbsplThunderwav";
+const THUNDERWAVE = "Compendium.dnd5e.spells.Item.WTbOQBsarsL1LuXJ";
 
 export default {
   name: "homebrew — a draft read from an item's text (SRD Thunderwave copied without rule, read, saved, cast like the original)",

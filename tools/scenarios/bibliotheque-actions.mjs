@@ -15,7 +15,7 @@
  * Run with the Core's runner: `node tools/scenario.mjs "<Homebrew repo>/tools/scenarios/bibliotheque-actions.mjs"`, or on the bench
  * (`LANGUE=fr` for the French client).
  */
-const FIRE_BOLT = "Compendium.dnd5e.spells24.Item.phbsplFireBolt00";
+const FIRE_BOLT = "Compendium.dnd5e.spells.Item.EOmsUcFQJTfG2oio";
 const BOLT = "scenario-library-bolt";
 const EMPTY = "scenario-library-feat";
 const COPY = `${BOLT}-copy`;

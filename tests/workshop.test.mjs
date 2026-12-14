@@ -26,6 +26,40 @@ beforeAll(async () => {
   workshop = await import("../module/scripts/runtime/workshop.mjs");
 });
 
+describe("2014 item creation", () => {
+  const input = { name: "Mist", identifier: "mist" };
+  it("uses native Legacy source metadata for every blank nature", async () => {
+    world();
+    for ( const nature of Object.keys(workshop.NATURES) ) {
+      const item = await workshop.itemData({ ...input, nature });
+      expect(item.system.source).toEqual({ rules: "2014", custom: "Homebrew" });
+    }
+  });
+
+  it("keeps original attribution on a detached copy and never changes the source item", async () => {
+    const { items } = world({ items: { a: "Frost" } });
+    const original = { _id: "a", name: "Frost", system: { source: { book: "PHB", page: "7", rules: "2014" } } };
+    items.a.toObject = () => structuredClone(original);
+    const result = await workshop.itemData({ ...input, sourceUuid: items.a.uuid });
+    expect(result.system.source).toEqual(original.system.source);
+    expect(result._id).toBeUndefined();
+    expect(original.name).toBe("Frost");
+    expect(original._id).toBe("a");
+    expect(writes).toEqual([]);
+  });
+
+  it("rejects revised data and templates without retagging or writing them", async () => {
+    const { items } = world({ items: { a: "Frost" } });
+    const data = { type: "spell", system: { source: { rules: "2024" } } };
+    items.a.toObject = () => structuredClone(data);
+    for ( const options of [{ data }, { sourceUuid: items.a.uuid }] ) {
+      await expect(workshop.itemData({ ...input, ...options })).rejects.toThrow("Legacy.RevisedTemplate");
+    }
+    expect(data.system.source.rules).toBe("2024");
+    expect(writes).toEqual([]);
+  });
+});
+
 describe("onItemDeleted (issue #4)", () => {
   beforeEach(() => world({
     items: { a: "Frost", b: "Flame", c: "Storm" },

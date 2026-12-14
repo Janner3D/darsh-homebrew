@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { nameKey, originalNameOf, buildNameIndex, findExisting, rankOf, indexSignature, SOURCE_RANKS } from "../module/scripts/core/recognize.mjs";
+import { nameKey, originalNameOf, buildNameIndex, findByIdentifier, findExisting, rankOf, indexSignature, SOURCE_RANKS } from "../module/scripts/core/recognize.mjs";
 
 // Invented and SRD names only: no premium content in this public repo.
 const collections = [
@@ -34,6 +34,19 @@ describe("recognizing what already exists", () => {
   });
 
   const index = buildNameIndex(collections);
+
+  it("excludes revised editions from both lookups and preserves untagged homebrew", () => {
+    const row = { name: "Shield", identifier: "shield", type: "spell" };
+    const idx = buildNameIndex([
+      { documentName: "Item", rank: "world", entries: [
+        { ...row, uuid: "legacy", system: { source: { rules: "2014" } } },
+        { ...row, uuid: "modern", system: { source: { rules: "2024" } } },
+        { ...row, uuid: "worldModern", rules: 2024 }, { ...row, uuid: "custom" }] },
+      { documentName: "Item", rank: "system", packId: "dnd5e.spells24", entries: [{ ...row, uuid: "modernSRD" }] }
+    ]);
+    expect(findExisting(idx, { name: "Shield" }).map(h => h.uuid)).toEqual(["legacy", "custom"]);
+    expect(findByIdentifier(idx, { identifier: "shield" }).map(h => h.uuid)).toEqual(["legacy", "custom"]);
+  });
 
   it("finds a name and its translation, official modules first, then the system, the world, other modules", () => {
     const hits = findExisting(index, { name: "fireball" });

@@ -9,6 +9,7 @@ import { searchIssues } from "../adapter/github.mjs";
 import { readStore } from "../adapter/store.mjs";
 import { describeVerdict } from "../core/verdict.mjs";
 import { buildRequest, importerOf, existingIssue } from "../core/request.mjs";
+import { isRevised } from "../core/recognize.mjs";
 import { requestOf } from "../core/draft.mjs";
 import { listPacks } from "./packs.mjs";
 
@@ -32,9 +33,10 @@ function versions() {
  * The issue for an item.
  * @param {Item} item
  * @param {{kind?: "request"|"problem", read?: object|null}} [options]  `read`: the reading of the item's text, if the GM asked for one.
- * @returns {ReturnType<typeof buildRequest>|null}  null when the engine gives no verdict.
+ * @returns {ReturnType<typeof buildRequest>|null}  null for revised items or when the engine gives no verdict.
  */
 export function requestFor(item, { kind, read=null }={}) {
+  if ( isRevised(item, item?.pack) ) return null;
   const verdict = engine.verdictOf(item);
   const view = describeVerdict(verdict, CONTEXT);
   if ( !view ) return null;

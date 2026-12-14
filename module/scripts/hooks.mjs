@@ -2,10 +2,12 @@
  * The module's lifecycle and document hooks: settings at `init`, the settings window tab at `setup`, the usage cards, deletions,
  * and the start-up clean-up and API at `ready`. The sheet header buttons and the Items directory button: header-controls.mjs.
  */
+import { legacyWorld } from "./adapter/engine.mjs";
+import { registerHeaderControls } from "./header-controls.mjs";
 import { MODULE_ID } from "./shared.mjs";
 import { registerSettings, registerReminderSetting } from "./adapter/store.mjs";
 import { install } from "./adapter/compendium.mjs";
-import { registerRegistry, refresh, packProblems } from "./runtime/registry.mjs";
+import { registerAnimations, registerRegistry, refresh, packProblems } from "./runtime/registry.mjs";
 import * as recognize from "./runtime/recognize.mjs";
 import * as creatures from "./runtime/creatures.mjs";
 import * as workshop from "./runtime/workshop.mjs";
@@ -20,6 +22,10 @@ import { moduleApi } from "./api.mjs";
 /** Registers the hooks; called once, when the entry point loads. */
 export function registerHooks() {
   Hooks.once("init", () => {
+    if ( !legacyWorld() ) return;
+    const fields = CONFIG.Item.compendiumIndexFields;
+    if ( !fields.includes("system.source") ) fields.push("system.source");
+    registerHeaderControls();
     registerSettings(() => refresh());
     // The world option "Reminder cards": switched, the cards on screen and the open paste / creator windows are drawn again.
     registerReminderSetting(() => {
@@ -32,18 +38,24 @@ export function registerHooks() {
     recognize.registerRecognition();
   });
 
-  Hooks.once("setup", registerSettingsWindow);
+  Hooks.once("setup", () => { if ( legacyWorld() ) registerSettingsWindow(); });
 
   // An item created from a pasted text, used: what is left to handle by hand, attached to its usage card (apps/reminder-card.mjs).
   // dnd5e's own hook, fired on every client once the system has drawn the card (ChatMessage5e#renderHTML).
-  Hooks.on("dnd5e.renderChatMessage", (message, html) => decorateUsageCard(message, html));
+  Hooks.on("dnd5e.renderChatMessage", (message, html) => legacyWorld(true) && decorateUsageCard(message, html));
 
   // An item of the Homebrew compendium deleted takes its creation with it (issue #4): the active GM removes its rules.
-  Hooks.on("deleteItem", item => workshop.onItemDeleted(item));
+  Hooks.on("deleteItem", item => legacyWorld(true) && workshop.onItemDeleted(item));
   // A workshop creature deleted from its compendium takes its record and its features' automations with it.
-  Hooks.on("deleteActor", (actor, options) => creatures.onActorDeleted(actor, options).catch(err => console.error(err)));
+  Hooks.on("deleteActor", (actor, options) => legacyWorld(true) && creatures.onActorDeleted(actor, options).catch(err => console.error(err)));
 
   Hooks.once("ready", () => {
+    if ( !legacyWorld(true) ) {
+      if ( game.user.isGM ) ui.notifications.warn(game.i18n.localize("DHB.Legacy.Required"));
+      return;
+    }
+    // Both optional integrations have completed setup, regardless of module ordering.
+    registerAnimations();
     // Creations whose item is gone (deleted before this version, or while no GM was there): removed, and the GM is told.
     install().then(() => workshop.cleanOrphans()).then(() => creatures.cleanCreatureOrphans()).then(() => conditions.cleanChangeDrafts())
       .catch(err => console.error(err));

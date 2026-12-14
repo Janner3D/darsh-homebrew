@@ -18,7 +18,7 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
 const ID = "trait-vorace";
-const FIRE_BOLT = "Compendium.dnd-players-handbook.spells.phbsplFireBolt00";
+const FIRE_BOLT = "Compendium.dnd5e.spells.Item.EOmsUcFQJTfG2oio";
 const ENGINE = "dnd5e-combat";
 const REMINDER = "Trait vorace: describe what the flame takes from its caster.";
 const pause = ms => new Promise(res => setTimeout(res, ms));

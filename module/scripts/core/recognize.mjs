@@ -16,6 +16,14 @@ import { searchKey } from "./creations.mjs";
  */
 export const SOURCE_RANKS = Object.freeze(["official", "system", "world", "module"]);
 
+/** Legacy Core leaves revised documents unbound. Untagged homebrew remains eligible.
+ * The system's SRD 5.2 packs can lack the source field in their startup indexes. */
+export function isRevised(entry, packId="") {
+  const rules = entry?.system?.source?.rules ?? entry?.rules;
+  if ( rules ) return String(rules) === "2024";
+  return /^dnd5e\.(?:classes|origins|feats|spells|equipment|actors|monsterfeatures)24$/.test(packId);
+}
+
 /** A name as the lookup compares it: lower case, no accents, any punctuation or space run made one space. */
 export function nameKey(name) {
   return searchKey(name).replace(/[^a-z0-9]+/g, " ").trim();
@@ -42,7 +50,7 @@ export function buildNameIndex(collections) {
     const map = byDocument[c.documentName] ??= new Map();
     const rank = SOURCE_RANKS.includes(c.rank) ? c.rank : "module";
     for ( const e of c.entries ) {
-      if ( !e?.uuid || !e.name ) continue;
+      if ( !e?.uuid || !e.name || isRevised(e, c.packId) ) continue;
       const original = originalNameOf(e);
       // `system.identifier`: dnd5e adds it to every Item compendium index; the world's items give it from their data.
       const identifier = e.identifier ?? e.system?.identifier ?? null;

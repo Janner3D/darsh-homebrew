@@ -12,7 +12,7 @@
  *
  * Run with the Core's runner: `node tools/scenario.mjs "<Homebrew repo>/tools/scenarios"`, or on the bench.
  */
-const FIRE_BOLT = "Compendium.dnd-players-handbook.spells.phbsplFireBolt00";
+const FIRE_BOLT = "Compendium.dnd5e.spells.Item.EOmsUcFQJTfG2oio";
 const VARIANT = "trait-essai-anim-das";
 const BLANK = "eclat-essai-anim-das";
 const PACK_ID = "essai-anim-das";

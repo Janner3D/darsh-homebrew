@@ -7,10 +7,8 @@
  */
 import { listenForStatuses } from "./runtime/registry.mjs";
 import { registerHooks } from "./hooks.mjs";
-import { registerHeaderControls } from "./header-controls.mjs";
 
 // Custom conditions: DAS · Core asks for them at its own `init`, which may run before this module's.
 listenForStatuses();
 // Same order as before the split (journal §54): lifecycle and document hooks, then the header buttons.
 registerHooks();
-registerHeaderControls();

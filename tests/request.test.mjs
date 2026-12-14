@@ -17,7 +17,7 @@ const item = {
   system: {
     identifier: "frost-wave",
     description: { value: `<p>${DESCRIPTION}</p>`, chat: "Wibblewobble chat flavor" },
-    source: { book: "Homebrew Almanac", page: "12", rules: "2024", custom: "", license: "" },
+    source: { book: "Homebrew Almanac", page: "12", rules: "2014", custom: "", license: "" },
     unidentified: { description: "Snorkelfritz secret" }
   },
   flags: { "some-importer": { page: "spells.html", source: "HBA", hash: "frost-wave_hba" } },
@@ -26,10 +26,21 @@ const item = {
 const verdict = { status: "data", applies: true, identifier: "frost-wave", identifierFrom: "item", layers: [], keys: [],
   dataOnly: false, data: { activities: { save: 1, damage: 1 }, effects: 1 } };
 const view = describeVerdict(verdict, { ownSource: "darsh-homebrew" });
-const versions = { core: "0.300.0", homebrew: "0.4.0", dnd5e: "6.0.6", foundry: "14.367" };
+const versions = { core: "0.305.0", homebrew: "0.7.0", dnd5e: "6.0.6", foundry: "14.367" };
 const decode = url => decodeURIComponent(url);
 
 describe("automation request: the issue", () => {
+  it("targets the Legacy fork and distinguishes campaign rules from source metadata", async () => {
+    const r = buildRequest({ item, view, versions });
+    expect(r.url).toMatch(/^https:\/\/github.com\/Janner3D\/dnd5e-combat\/issues\/new/);
+    expect(r.search.query).toContain("repo:Janner3D/dnd5e-combat");
+    expect(r.body).toContain("D&D 2014");
+    const revised = { system: { source: { rules: "2024" } } };
+    expect(itemFacts(revised).rules).toBe("2024");
+    const { requestFor } = await import("../module/scripts/runtime/request.mjs");
+    expect(requestFor(revised)).toBeNull();
+  });
+
   it("never carries the item's description or any other text of the item", () => {
     const request = buildRequest({ item, view, versions });
     const sent = [request.title, request.body, decode(request.url), decode(request.formUrl)].join("\n");
@@ -45,8 +56,8 @@ describe("automation request: the issue", () => {
     const r = buildRequest({ item, view, versions, importer: { id: "some-importer", title: "Some Importer" } });
     expect(r.kind).toBe("request");
     expect(r.title).toBe("Automation request: Frost Wave (frost-wave)");
-    for ( const s of ["`frost-wave` (written on the item)", "Homebrew Almanac, p. 12 · rules 2024", "Some Importer (some-importer)",
-      "Status: data only", "save × 1, damage × 1 · effects: 1", "DAS · Core 0.300.0 · DAS · Homebrew 0.4.0 · dnd5e 6.0.6 · Foundry 14.367",
+    for ( const s of ["`frost-wave` (written on the item)", "Homebrew Almanac, p. 12 · rules 2014", "Some Importer (some-importer)",
+      "Status: data only", "save × 1, damage × 1 · effects: 1", "DAS Legacy · Core 0.305.0 · DAS Legacy · Homebrew 0.7.0 · dnd5e 6.0.6 · Foundry 14.367",
       "Compendium.some-importer.spells.Item.abcdefghijklmnop", "never included"] ) expect(r.body).toContain(s);
     expect(r.url.startsWith(`https://github.com/${REPOSITORY}/issues/new?title=`)).toBe(true);
     expect(decode(r.url)).toContain(r.body);
@@ -61,7 +72,7 @@ describe("automation request: the issue", () => {
       homebrew: { pack: { id: "winter", title: "Winter Pack" } } });
     expect(r.kind).toBe("problem");
     expect(r.title).toBe("Automation problem: Frost Wave (frost-wave)");
-    expect(r.body).toContain("- DAS · Core: `recast`");
+    expect(r.body).toContain("- DAS Legacy · Core: `recast`");
     expect(r.body).toContain("- pack \"Winter Pack\" (`winter`): `aura`");
     expect(r.body).toContain("imported with the automation pack \"Winter Pack\" (`winter`)");
     expect(r.body).toContain("What happens / what is expected");
@@ -69,14 +80,14 @@ describe("automation request: the issue", () => {
 
   it("a Homebrew creation is named as origin", () => {
     const r = buildRequest({ item, view, versions, homebrew: { creation: "frost-wave" } });
-    expect(r.body).toContain("DAS · Homebrew creation `frost-wave`");
+    expect(r.body).toContain("DAS Legacy · Homebrew creation `frost-wave`");
   });
 
   it("prints what the text asks for when the GM had it read (lot 4's requestOf), and nothing when it was not read", () => {
     expect(buildRequest({ item, view, versions }).body).not.toContain("Mechanics the text asks for");
     const reading = { missing: [{ gap: "noBrick", kind: "push", key: null }, { gap: "engineOnly", kind: "laterTurnsAction", key: "recast" }], unread: 2 };
     const r = buildRequest({ item, view, versions, reading });
-    expect(r.body).toContain("Mechanics the text asks for and no recipe writes (read by DAS · Homebrew):\n"
+    expect(r.body).toContain("Mechanics the text asks for and no recipe writes (read by DAS Legacy · Homebrew):\n"
       + "- push — nothing does it yet\n- laterTurnsAction (engine key `recast`) — the engine has a key for it, no recipe writes it");
     expect(r.body).toContain("Sentences of the text DAS did not understand: 2 (not quoted).");
   });

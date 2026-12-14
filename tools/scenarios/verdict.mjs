@@ -91,7 +91,7 @@ export default {
     // --- A creation of the workshop: "Edit the automation" first ------------------------------------------------------
     const CREATION = "scenario-homebrew-door";
     await hb("retirer", { identifier: CREATION, deleteItem: true }).catch(() => {});
-    const created = await hb("creer", { sourceUuid: "Compendium.dnd5e.spells24.Item.phbsplThunderwav", name: "Door Wave", identifier: CREATION, base: null });
+    const created = await hb("creer", { sourceUuid: "Compendium.dnd5e.spells.Item.WTbOQBsarsL1LuXJ", name: "Door Wave", identifier: CREATION, base: null });
     ctx.restore(() => hb("retirer", { identifier: CREATION, deleteItem: true }).catch(() => {}));
     const own = await hb("verdictFenetre", { uuid: created });
     ctx.expect(own.modifier === true && /Edit the automation|Modifier l'automatisation/i.test(own.texte ?? "")

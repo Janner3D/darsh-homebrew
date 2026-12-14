@@ -150,7 +150,7 @@ export function fieldsFrom(reading, { nature=null }={}) {
   const healing = statements.healing ?? null;
   const first = [save && ["save", save.start], attack && ["attack", attack.start], healing && ["heal", healing.start]].filter(Boolean).sort((a, b) => a[1] - b[1])[0];
   let kind = first?.[0] ?? "none";
-  // "make a melee attack with it" (the weapon used in the casting): built the way dnd5e builds True Strike (SRD 5.2) — one
+  // "make a melee attack with it" (the weapon used in the casting): a blade cantrip needs one
   // `enchant` activity on the caster's own weapon with one enchantment effect — not as a spell attack, which would be wrong. DAS · Core
   // rules under the spell's identifier then offer the weapon attack at once (`enchantTarget: "ownWeapon"`); the GM is told.
   if ( (kind === "attack") && attack.weapon ) {
@@ -275,7 +275,7 @@ function durationOf(fields) {
 }
 
 /**
- * The changes of one buff, as dnd5e 6 writes them in its own spells (SRD 5.2 sources, `packs/_source/spells24`): Protection from Energy
+ * The changes of one buff, as dnd5e 6 writes them in its own spells: Protection from Energy
  * `system.traits.dr.value` add; Shield of Faith `system.attributes.ac.bonus` add; Barkskin `system.attributes.ac.min` upgrade;
  * Longstrider movement add, Fly movement upgrade — under `system.attributes.movement.speeds.<type>` since dnd5e 6.1 (the old keys
  * are shimmed: dnd5e 6.1.2 `dnd5e.mjs:7615-7627` ActiveEffect5e SHIM_FIELDS, MovementField `speeds` :5630); Enlarge/Reduce
@@ -345,7 +345,7 @@ function damagePart({ formula, type }, scaling=null) {
 export function itemDataFrom(fields, { description="", randomId, statusName=s => s }) {
   const nature = PASTE_NATURES[fields.nature] ?? PASTE_NATURES.feat;
   const isSpell = nature.type === "spell";
-  const system = { description: { value: description } };
+  const system = { source: { custom: "Homebrew", rules: "2014" }, description: { value: description } };
   const effects = [];
   let type = nature.type;
   if ( nature.subtype ) system.type = { value: nature.subtype };
@@ -409,7 +409,7 @@ export function itemDataFrom(fields, { description="", randomId, statusName=s =>
       activity.attack = { ability: "", bonus: "", flat: false, critical: { threshold: a.critical?.threshold ?? null }, type: { value: a.range ?? "ranged", classification: a.spell ? "spell" : "weapon" } };
       activity.damage = { critical: { bonus: a.critical?.bonus ?? "" }, includeBase: false, parts };
     }
-    // True Strike's shape (dnd5e 6 source: packs/_source/spells24/cantrips/true-strike.yml; activity/enchant-data.mjs:22-36):
+    // Weapon attack attached to a spell (dnd5e 6 activity/enchant-data.mjs:22-36):
     // the caster's own weapon is enchanted by one effect of type "enchantment" that changes nothing by itself.
     if ( a.kind === "enchant" ) {
       const effectId = randomId();
@@ -438,8 +438,7 @@ export function itemDataFrom(fields, { description="", randomId, statusName=s =>
     }
     system.activities = { [id]: activity };
   }
-  // Buffs the GM kept, for a text with no activity of its own: one effect, applied by a utility activity (Shield of Faith's shape,
-  // SRD 5.2 `spells24/1st-level/shield-of-faith.yml`) — or by a healing activity of Temporary Hit Points (False Life's shape,
+  // Buffs the GM kept, for a text with no activity of its own: one effect, applied by a utility activity (Shield of Faith's shape) — or by a healing activity of Temporary Hit Points (False Life's shape,
   // `healing.types: ["temphp"]`, activity/heal-data.mjs:19) when the text grants some. On oneself for a "Self" range (target
   // `affects.type: "self"`), else on one creature. DAS · Core applies the activity's effects (adapter/usage.mjs, utility and heal plans).
   const buffs = (a.kind === "none") ? (fields.buffs ?? []).filter(b => b.apply) : [];

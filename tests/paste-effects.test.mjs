@@ -97,7 +97,7 @@ describe("family 3: rules riding on an effect get one to ride on", () => {
     expect(activity.effects).toEqual([{ _id: item.effects[0]._id, onSave: false }]);
   });
   it("a condition the GM keeps carries the rules itself: no second effect", () => {
-    const { fields, item } = pasted(spell("The target makes a Wisdom saving throw. On a failed save, it has the Stunned condition. A stunned target can make a Wisdom saving throw at the end of each of its turns, ending the effect on itself on a success.",
+    const { fields } = pasted(spell("The target makes a Wisdom saving throw. On a failed save, it has the Stunned condition. A stunned target can make a Wisdom saving throw at the end of each of its turns, ending the effect on itself on a success.",
       { range: "60 feet", duration: "1 minute" }));
     fields.status.apply = true;
     const data = itemDataFrom(fields, { description: "", randomId });

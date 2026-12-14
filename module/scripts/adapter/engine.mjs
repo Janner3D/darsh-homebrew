@@ -1,7 +1,18 @@
 /**
  * Le seul passage vers le moteur (`dnd5e-combat`) : son API publique, rien d'autre. Le moteur ne connaît pas ce module.
  */
+import { isRevised } from "../core/recognize.mjs";
+
 const ENGINE_ID = "dnd5e-combat";
+
+export function legacyWorld(ready=false) {
+  const core = game.modules.get(ENGINE_ID);
+  if ( !core?.active || !core.version || game.system?.id !== "dnd5e" ) return false;
+  if ( core.url !== "https://github.com/Janner3D/dnd5e-combat" && !core.title?.startsWith("DAS Legacy") ) return false;
+  return !foundry.utils.isNewerVersion("0.305.0", core.version)
+    && game.settings.get("dnd5e", "rulesVersion") === "legacy"
+    && !game.modules.get("midi-qol")?.active && (!ready || core.api?.active === true);
+}
 
 /** L'API de contenu du moteur, ou null s'il n'est pas actif (il est requis : ne devrait pas arriver). */
 export function content() {
@@ -51,6 +62,7 @@ export function verdictSupported() {
 
 /** What the engine reads for an item, layer by layer; null when it cannot tell. */
 export function verdictOf(item) {
+  if ( isRevised(item, item?.pack) ) return null;
   return content()?.verdict?.(item) ?? null;
 }
 

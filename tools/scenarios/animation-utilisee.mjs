@@ -12,7 +12,7 @@
  *
  * Run with the Core's runner: `node tools/scenario.mjs "<Homebrew repo>/tools/scenarios/animation-utilisee.mjs"`, or on the bench.
  */
-const FIRE_BOLT = "Compendium.dnd5e.spells24.Item.phbsplFireBolt00";
+const FIRE_BOLT = "Compendium.dnd5e.spells.Item.EOmsUcFQJTfG2oio";
 const ID = "scenario-anim-bolt";
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 

@@ -1,7 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
+import { findSpells, verifiedSpells, createCreature, removeCreature, ensureFeatureCreation, saveFeatureAutomation,
+  onActorDeleted, cleanCreatureOrphans } from "../module/scripts/runtime/creatures.mjs";
 import { CORE } from "./das-core.mjs";
 import { creatureFieldsFrom, featureItemFrom, actorDataFrom, featureIdentifiers, featureVerdict, plainActivities, plainEffects,
   withCreatureIdentifier, spellcastingOf, spellKey, castActivitiesOf } from "../module/scripts/core/creature.mjs";
@@ -265,7 +267,15 @@ describe("spellcasting: the spell lists, cast as dnd5e's SRD creatures do", () =
   });
   it("2014: cantrips and slots", () => {
     const s = spellcastingOf(MAGE_2014);
-    expect(s).toMatchObject({ ability: "int", dc: 14, noMaterial: false });
+    expect(s).toMatchObject({ ability: "int", dc: 14, noMaterial: false, casterLevel: 9 });
+    const innate = { kind: "spellcasting", include: true, spellcasting: { ability: "cha" } };
+    const prepared = { kind: "spellcasting", include: true, spellcasting: s };
+    const data = actorDataFrom({ features: [innate, prepared] });
+    expect(data.system.attributes.spell.level).toBe(9);
+    expect(data.system.attributes.spellcasting).toBe("int");
+    const casts = castActivitiesOf(s, { "fire bolt": "Compendium.dnd5e.spells.Item.X" }, { randomId, activation: {} });
+    expect(casts.activities[0].consumption.spellSlot).toBe(false);
+    expect(casts.activities[0].spell.ability).toBe("int");
     expect(s.lists.map(l => [l.kind, l.level, l.count, l.spells.length])).toEqual([["atWill", null, null, 3], ["slots", 1, 4, 3], ["slots", 2, 3, 2]]);
   });
   it.skipIf(!hasReader)("the dragon's Spellcasting feature gets cast activities, the actor its spellcasting ability", () => {
@@ -277,4 +287,98 @@ describe("spellcasting: the spell lists, cast as dnd5e's SRD creatures do", () =
     expect(actorDataFrom(f, {}).system.attributes.spellcasting).toBe("cha");
     expect(spellcastingOf("No list here.")).toBeNull();
   });
+});
+
+describe("2014 NPC creation", () => {
+  it("marks unversioned NPCs, weapons and traits as Legacy", () => {
+    expect(actorDataFrom({}).system.source.rules).toBe("2014");
+    const base = { name: "Claw", identifier: "claw", activation: { type: "action" }, text: "" };
+    for ( const kind of ["passive", "weapon", "utility"] ) {
+      expect(featureItemFrom({ ...base, kind, attack: { kind: "melee" } }, { randomId }).system.source.rules).toBe("2014");
+    }
+  });
+  it.skipIf(!hasReader)("refuses revised stat blocks even on override but allows abbreviated, mixed and 2014 layouts", async () => {
+    vi.stubGlobal("game", { i18n: { localize: k => k } });
+    try {
+      for ( const fixture of STATBLOCKS.filter(x => x.id.endsWith("-2024") || x.id.endsWith("-2014")) ) {
+        const reading = readStatBlock(fixture.text);
+        const { fields: input } = creatureFieldsFrom(reading);
+        expect(input.revised, fixture.id).toBe(fixture.layout === "2024");
+        if ( input.revised ) await expect(createCreature({ reading, fields: { ...input, revised: false }, override: true }))
+          .rejects.toThrow("DHB.Creature.Revised");
+      }
+      for ( const text of ["Custom", "AC 12 Initiative +1\nHP 14", "AC 12 Initiative +1\nHP 14\nBite. Melee Weapon Attack: +3 to hit."] ) {
+        expect(creatureFieldsFrom(readStatBlock(text)).fields.revised).toBe(false);
+      }
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("prefers the 2014 spell pack and rejects revised, unmarked and stale third-party spells", async () => {
+    const pack = (collection, name, rules, originalName) => ({ collection, documentName: "Item",
+      index: [{ name, type: "spell", originalName, system: { source: { rules } }, _id: "id" }] });
+    const packs = [pack("dnd5e.spells24", "Light"), pack("premium.phb", "Shield", "2024"),
+      pack("world.alt", "Light", "2014"), pack("world.unknown", "Bolt"), pack("dnd5e.spells", "Lumière", undefined, "Light"),
+      pack("custom.spells", "Magic Missile", "2014")];
+    vi.stubGlobal("game", { packs, i18n: { format: k => k } });
+    try {
+      const names = ["Light", "Shield", "Bolt", "Magic Missile"];
+      const found = findSpells(names);
+      expect(found).toEqual({ light: "Compendium.dnd5e.spells.Item.id", "magic missile": "Compendium.custom.spells.Item.id" });
+      const doc = { type: "spell", system: { source: { rules: "2014" } } };
+      vi.stubGlobal("fromUuid", vi.fn(async () => doc));
+      expect((await verifiedSpells(names, found)).size).toBe(2);
+      doc.system.source.rules = "2024";
+      await expect(verifiedSpells(names, found)).rejects.toThrow("DHB.Creature.SortsAbsents");
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe("creature settings writes on one GM client", () => {
+  async function fixture(run) {
+    const state = { creaturesPack: "world.npcs", creatures: { v: 1, entries: {
+      wolf: { uuid: "Actor.wolf", name: "Wolf", features: {
+        "wolf-bite": { id: "AAAAAAAAAAAAAAAA", name: "Bite" }, "wolf-howl": { id: "BBBBBBBBBBBBBBBB", name: "Howl" }
+      } },
+      bat: { uuid: "Actor.bat", name: "Bat", features: {} }
+    } } };
+    const pack = { collection: state.creaturesPack, index: new Map([["wolf", {}], ["new", {}]]) };
+    vi.stubGlobal("game", { modules: new Map(), user: { isActiveGM: true }, packs: new Map([[pack.collection, pack]]),
+      settings: { get: (_, key) => state[key], set: async (_, key, value) => {
+        // Simulate an asynchronous acknowledgement before the next read sees the value.
+        await Promise.resolve();
+        state[key] = value;
+      } } });
+    vi.stubGlobal("foundry", { utils: { parseUuid: uuid => ({ id: uuid.split(".").at(-1) }) } });
+    vi.stubGlobal("Actor", { implementation: { createDocuments: async ([data]) => [{ uuid: "Actor.new", name: data.name }] } });
+    vi.stubGlobal("fromUuid", async uuid => ({ delete: options => onActorDeleted({ uuid, pack: pack.collection }, options) }));
+    try { await run(state); }
+    finally { vi.unstubAllGlobals(); }
+  }
+
+  it("preserves concurrent feature edits and detects a queued duplicate", () => fixture(async state => {
+    const ensure = name => ensureFeatureCreation("wolf", name);
+    expect(await Promise.all([ensure("wolf-bite"), ensure("wolf-howl"), ensure("wolf-bite")])).toEqual([true, true, false]);
+    expect(Object.keys(state.creations.entries).sort()).toEqual(["wolf-bite", "wolf-howl"]);
+    await Promise.all([saveFeatureAutomation("wolf", "wolf-bite"), saveFeatureAutomation("wolf", "wolf-howl")]);
+    expect(state.creations.entries).toEqual({});
+  }));
+
+  it("orphan cleanup and removal share the queue and never await their own writes", () => fixture(async state => {
+    const [, gone, removed] = await Promise.all([ensureFeatureCreation("wolf", "wolf-bite"), cleanCreatureOrphans(), removeCreature("wolf")]);
+    expect(gone).toEqual(["bat"]);
+    expect(removed).toEqual(["wolf-bite"]);
+    expect(state.creatures.entries).toEqual({});
+    expect(state.creations.entries).toEqual({});
+  }));
+
+  it("compares the deleted actor UUID after queued replacement and survives a rejected duplicate", () => fixture(async state => {
+    const fields = { identifier: "wolf", name: "Wolf", features: [] };
+    const results = await Promise.allSettled([
+      createCreature({ fields }), createCreature({ fields, override: true }),
+      onActorDeleted({ uuid: "Actor.wolf", pack: state.creaturesPack })
+    ]);
+    expect(results[0].status).toBe("rejected");
+    expect(results[1].status).toBe("fulfilled");
+    expect(results[2]).toEqual({ status: "fulfilled", value: [] });
+    expect(state.creatures.entries.wolf.uuid).toBe("Actor.new");
+  }));
 });

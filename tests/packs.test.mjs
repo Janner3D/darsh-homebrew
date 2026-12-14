@@ -34,6 +34,50 @@ const pack = (over={}) => ({
 const env = (over={}) => ({ engineVersion: "0.267.0", contentVersion: 1, isModuleActive: () => true, sourcesSupported: true, aliasesSupported: true,
   builtinKeys: () => null, ...over });
 
+describe("Legacy item import", () => {
+  it("rejects unknown item types and duplicate ids before writing", async () => {
+    const { installFakeFoundry, writes } = await import("./fake-foundry.mjs");
+    installFakeFoundry({});
+    game.documentTypes = { Item: ["spell"] };
+    const { previewPack } = await import("../module/scripts/runtime/packs.mjs");
+    const spell = { _id: "abcdefghijklmnop", name: "Echo", type: "spell" };
+    for ( const documents of [[spell, spell], [{ ...spell, type: "invalid" }]] ) {
+      expect(previewPack(pack({ items: { documents } })).canImport).toBe(false);
+    }
+    expect(writes).toHaveLength(0);
+  });
+  it("refuses the entire update before accessing the destination for a single revised item", async () => {
+    const { installFakeFoundry, FakePack, writes } = await import("./fake-foundry.mjs");
+    const target = new FakePack("world.homebrew");
+    target.getDocuments = () => { throw new Error("must never reach replacement"); };
+    installFakeFoundry({ packs: [target], settings: { pack: target.collection } });
+    const { importPack, previewPack } = await import("../module/scripts/runtime/packs.mjs");
+    const input = pack({ items: { documents: [
+      { name: "Mist", type: "spell", system: { source: { rules: "2014" } } },
+      { name: "Fog", type: "spell", system: { source: { rules: "2024" } } }
+    ] } });
+    expect(previewPack(input)).toMatchObject({ canImport: false, errors: [{ code: "Items" }] });
+    expect(await importPack(JSON.stringify(input))).toMatchObject({ imported: false, items: 0 });
+    expect(writes).toEqual([]);
+  });
+
+  it("normalizes detached legacy items and retains attribution without rewriting the pack", async () => {
+    const { installFakeFoundry } = await import("./fake-foundry.mjs");
+    installFakeFoundry();
+    const { previewPack } = await import("../module/scripts/runtime/packs.mjs");
+    const input = pack({ items: { documents: [
+      { name: "Mist", type: "spell", system: { source: { rules: "2014", book: "PHB" } } },
+      { name: "Fog", type: "feat" }
+    ] } });
+    const result = previewPack(input);
+    expect(result.canImport).toBe(true);
+    expect(result.pack.items.documents.map(doc => doc.system.source)).toEqual([
+      { rules: "2014", book: "PHB" }, { custom: "Homebrew", rules: "2014" }
+    ]);
+    expect(input.items.documents[1].system).toBeUndefined();
+  });
+});
+
 describe("versions", () => {
   it("lecture, comparaison, contraintes", () => {
     expect(parseVersion("1.2.3")).toEqual([1, 2, 3]);

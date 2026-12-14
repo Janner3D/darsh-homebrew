@@ -44,7 +44,7 @@ export default {
     const { babele, ...flags } = boltData.flags ?? {};
     const itemData = { ...boltData, name: NAME, flags: { ...flags, ddbimporter: { id: 4242 } },
       system: { ...boltData.system, identifier: ID, description: { value: `<p>${DESCRIPTION}</p>`, chat: "" },
-        source: { ...(boltData.system?.source ?? {}), book: "Scenario Almanac", page: "7", rules: "2024", custom: "" } } };
+        source: { ...(boltData.system?.source ?? {}), book: "Scenario Almanac", page: "7", rules: "2014", custom: "" } } };
     await ctx.call("upsert-actor-item", { actorId: tok.actorId, itemData, match: { path: "system.identifier", value: ID } });
     const itemId = await ctx.itemId(sorc.id, ID);
     ctx.restore(() => ctx.call("remove-embedded-item", { documentType: "Actor", id: tok.actorId, itemId }).catch(() => {}));
@@ -59,13 +59,13 @@ export default {
     const leaked = SECRET.filter(w => sent.includes(w));
     ctx.expect(!leaked.length, `not one word of the description is sent (${leaked.join(", ") || "none"})`);
     ctx.expect(request.body.includes(`\`${id}\``), "the body carries the identifier");
-    ctx.expect(request.body.includes("Scenario Almanac, p. 7 · rules 2024"), "the body carries the book");
+    ctx.expect(request.body.includes("Scenario Almanac, p. 7 · rules 2014"), "the body carries the book");
     ctx.expect(/\(ddb-importer\)/.test(request.body), "the body names the importer by its module id");
     ctx.expect(/Status: (data only|nothing)/.test(request.body), "the body gives the verdict's status");
-    ctx.expect(/DAS · Core \d+\.\d+\.\d+ · DAS · Homebrew \d+\.\d+\.\d+ · dnd5e \d+\.\d+\.\d+ · Foundry \d+/.test(request.body),
+    ctx.expect(/DAS Legacy · Core \d+\.\d+\.\d+ · DAS Legacy · Homebrew \d+\.\d+\.\d+ · dnd5e \d+\.\d+\.\d+ · Foundry \d+/.test(request.body),
       "the body carries the versions");
     ctx.expect(!/dnd-6|Ensorceleur|claude/i.test(sent), "nothing about the world (its name, actors, users)");
-    ctx.expect(request.url.startsWith("https://github.com/Darshyne/dnd5e-combat/issues/new?title=") && request.url.length <= 7000,
+    ctx.expect(request.url.startsWith("https://github.com/Janner3D/dnd5e-combat/issues/new?title=") && request.url.length <= 7000,
       `a prefilled issue URL (${request.url.length} characters)`);
     ctx.expect(decodeURIComponent(request.search?.url ?? "").includes(`"${id}"`) && !decodeURIComponent(request.search.url).includes(NAME),
       "the search sends the identifier, not the item's name");
@@ -82,7 +82,7 @@ export default {
     ctx.expect(/Discord/.test(none.texte), "the DAS Discord link is beside it");
 
     const issue = { number: 4242, title: `Automation request: ${NAME} (${id})`, body: "", state: "open",
-      html_url: "https://github.com/Darshyne/dnd5e-combat/issues/4242" };
+      html_url: "https://github.com/Janner3D/dnd5e-combat/issues/4242" };
     const found = await hb("demandeFenetre", { uuid, reponse: { items: [issue] } });
     ctx.expect(found.check?.state === "found" && found.check.issue.number === 4242, "an open issue about the identifier is found");
     ctx.expect(found.texte.includes("#4242") && /thumbs-up|pouce levé/.test(found.texte), "its number, and the advice to add a reaction");

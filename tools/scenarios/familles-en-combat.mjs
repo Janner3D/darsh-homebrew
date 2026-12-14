@@ -1,6 +1,6 @@
 /**
  * Three more families of automations a GM builds in the workshop (Homebrew ++), each created, read by DAS · Core, then played —
- * SRD 5.2 models and invented names only, d20s forced (`rigD20`), never left to chance:
+ * SRD 5.1 models and invented names only, d20s forced (`rigD20`), never left to chance:
  *
  *  1. A save with a condition and a duration: « Scenario Grasp », a variant of Hold Person made WITHOUT the model's own rules
  *     (`keepBase: false`), with two automations — Prone on a failed save, and the save repeated at the end of each of the target's
@@ -15,9 +15,8 @@
  *
  * Run with the Core's runner: `node tools/scenario.mjs "<Homebrew repo>/tools/scenarios/familles-en-combat.mjs"`, or on the bench.
  */
-const MODULE_ID = "dnd5e-combat";
-const HOLD_PERSON = "Compendium.dnd5e.spells24.Item.phbsplHoldPerson";
-const FIRE_BOLT = "Compendium.dnd5e.spells24.Item.phbsplFireBolt00";
+const HOLD_PERSON = "Compendium.dnd5e.spells.Item.3Lo9boi7P2ro6QV4";
+const FIRE_BOLT = "Compendium.dnd5e.spells.Item.EOmsUcFQJTfG2oio";
 const GRASP = "scenario-grasp";
 const WARD = "scenario-warding-presence";
 const ONCE = "scenario-once-bolt";

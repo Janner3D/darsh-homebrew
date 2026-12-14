@@ -22,6 +22,15 @@ export const CREATURES_PACK_SETTING = "creaturesPack";
 /** The custom conditions of this world (core/conditions.mjs). */
 export const CONDITIONS_SETTING = "conditions";
 
+// A setting write replaces a whole collection. Read it inside the queued operation,
+// after the prior server acknowledgement. A rejected write must not block the next.
+let pending = Promise.resolve();
+export function serializeWrite(operation) {
+  const result = pending.then(operation);
+  pending = result.catch(() => undefined);
+  return result;
+}
+
 let registered = false;
 
 /** @param {Function} onChange  appelée sur chaque client quand une création ou un pack change */

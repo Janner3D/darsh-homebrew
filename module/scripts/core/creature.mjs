@@ -141,6 +141,16 @@ export function featureFrom(entry, { scores={}, pb=2, identifier, renamed=false,
   return { ...base, kind: "utility" };
 }
 
+// Core also labels abbreviated homebrew headers (AC, HP, initiative) as the revised layout.
+// Require stronger evidence before refusing a pasted block. Mixed legacy headers stay editable.
+export function revisedStatBlock(reading) {
+  if ( reading?.layout !== "2024" ) return false;
+  const text = reading.text ?? "";
+  if ( /\b(?:Armor Class|Hit Points|Challenge|Classe d['’]armure|Points de vie|Dangerosité)\s+\d|\b(?:to hit(?!\s+with spell attacks)|au toucher)\b/i.test(text) ) return false;
+  return /\bMOD\s+(?:SAVE|JS)\b/i.test(text) || reading.header?.abilities?.layout === "triplets"
+    || /\b(?:Melee|Ranged)(?: or Ranged)? Attack Roll\s*:|\bJet d['’]attaque\b/i.test(text);
+}
+
 /**
  * The editable fields of a creature read by DAS · Core, and how each was obtained (`read`, `guess`, `default`).
  * @param {object} reading   what `api.content.readStatBlock(text)` returned
@@ -156,7 +166,7 @@ export function creatureFieldsFrom(reading) {
   const cr = h.cr?.value ?? null;
   const pb = h.pb?.value ?? CR_PB(cr ?? 0);
   // Saving throw proficiencies: 2014 line, or 2024 SAVE column different from MOD.
-  const saves = ABILITY_SAVES(h, pb);
+  const saves = ABILITY_SAVES(h);
   // Skills: proficiency or expertise from the bonus; the rest kept as a check bonus.
   const SKILL_ABILITY = { acr: "dex", ani: "wis", arc: "int", ath: "str", dec: "cha", his: "int", ins: "wis", itm: "cha", inv: "int", med: "wis",
     nat: "int", prc: "wis", prf: "cha", per: "cha", rel: "int", slt: "dex", ste: "dex", sur: "wis" };
@@ -185,7 +195,7 @@ export function creatureFieldsFrom(reading) {
     conditionImmunities: { value: [...(h.conditionImmunities?.value ?? [])], custom: h.conditionImmunities?.custom ?? "" },
     legendaryActions: h.legendaryActions?.value ?? 0, legendaryResistances: h.legendaryResistances?.value ?? 0,
     lair: /\bin (?:its )?lair\b|\bdans (?:son|le) repaire\b/i.test(reading?.text ?? ""),
-    layout: reading?.layout ?? "unknown", language: reading?.language?.language ?? "en",
+    layout: reading?.layout ?? "unknown", revised: revisedStatBlock(reading), language: reading?.language?.language ?? "en",
     gear: [...(h.gear?.value ?? [])]
   };
   for ( const key of ["name", "size", "type", "alignment", "ac", "hp", "initiative", "speed", "abilities", "skills", "senses", "languages", "cr", "pb",
@@ -199,7 +209,7 @@ export function creatureFieldsFrom(reading) {
   return { fields, marks, notes };
 }
 
-function ABILITY_SAVES(h, pb) {
+function ABILITY_SAVES(h) {
   const out = [];
   for ( const k of ABILITIES ) {
     const a = h.abilities?.value?.[k];
@@ -245,7 +255,7 @@ function usesOf(usage) {
  */
 export function featureItemFrom(feature, { randomId, statusName=s => s, img="", flags={}, spells={} }) {
   const description = descriptionOf(feature.text);
-  const system = { description: { value: description, chat: "" }, identifier: feature.identifier };
+  const system = { description: { value: description, chat: "" }, identifier: feature.identifier, source: { custom: "Homebrew", rules: "2014" } };
   const effects = [];
   const activities = {};
   // Legendary Resistance counts on the actor's own resource (`resources.legres`), as the SRD creatures do: no uses on the item.
@@ -347,7 +357,10 @@ export function actorDataFrom(fields, { biography="", img="", flags={} }={}) {
   if ( fields.languages?.telepathy ) languages.communication.telepathy = { value: Number(fields.languages.telepathy), units: "ft" };
   const trait = d => ({ value: [...(d?.value ?? [])], custom: d?.custom ?? "", bypasses: [...(d?.bypasses ?? [])] });
   const hp = Math.max(1, Number(fields.hp?.value) || 1);
-  const caster = (fields.features ?? []).find(f => f.include && (f.kind === "spellcasting") && f.spellcasting?.ability);
+  // A creature can have both innate and prepared spellcasting. Its caster level comes from the latter.
+  const casters = (fields.features ?? []).filter(f => f.include && f.kind === "spellcasting" && f.spellcasting);
+  const leveled = casters.find(f => f.spellcasting.casterLevel);
+  const caster = leveled?.spellcasting.ability ? leveled : casters.find(f => f.spellcasting.ability);
   return {
     name: String(fields.name ?? "").trim(), type: "npc", img,
     system: {
@@ -357,6 +370,7 @@ export function actorDataFrom(fields, { biography="", img="", flags={} }={}) {
         ac: natural ? { calc: "natural", flat: Number(fields.ac?.value) || 10 } : { calc: "flat", flat: Number(fields.ac?.value) || 10 },
         hp: { value: hp, max: hp, formula: fields.hp?.formula ?? "" },
         init: { bonus: fields.initiative ?? "" },
+        ...(leveled ? { spell: { level: leveled.spellcasting.casterLevel } } : {}),
         ...(caster ? { spellcasting: caster.spellcasting.ability } : {}),
         movement, senses
       },
@@ -374,7 +388,7 @@ export function actorDataFrom(fields, { biography="", img="", flags={} }={}) {
         legres: { max: Number(fields.legendaryResistances) || 0, spent: 0 },
         lair: { value: !!fields.lair, initiative: null, inside: false }
       },
-      source: { custom: "Homebrew", rules: (fields.layout === "2014") ? "2014" : "2024" }
+      source: { custom: "Homebrew", rules: "2014" }
     },
     prototypeToken: { name: String(fields.name ?? "").trim(), actorLink: false },
     flags
@@ -465,6 +479,8 @@ export function markedStatBlock(reading) {
  */
 export function spellcastingOf(text) {
   const s = String(text ?? "");
+  const casterLevel = Number(/\b(\d{1,2})(?:st|nd|rd|th)[- ]level spellcaster\b|\blanceu(?:r|se) de sorts? (?:de |du )?niveau (\d{1,2})\b/i
+    .exec(s)?.slice(1).find(Boolean)) || null;
   const ABILITY = { strength: "str", dexterity: "dex", constitution: "con", intelligence: "int", wisdom: "wis", charisma: "cha",
     force: "str", dextérité: "dex", sagesse: "wis", charisme: "cha" };
   const ability = ABILITY[(/\busing (\w+) as the spellcasting ability|\bspellcasting ability is (\w+)|\bcaractéristique d'incantation (?:est (?:la |le )?)?(\w+)/i.exec(s) ?? [])
@@ -487,7 +503,7 @@ export function spellcastingOf(text) {
     if ( spells.length ) lists.push({ kind, count: m[2] ? Number(m[2]) : (m[4] ? Number(m[4]) : (m[6] ? Number(m[7]) : null)),
       level: Number(m[3] ?? m[5]) || null, spells });
   });
-  return lists.length ? { ability, dc, noMaterial, lists } : null;
+  return lists.length ? { ability, dc, noMaterial, lists, casterLevel } : null;
 }
 
 /** Normalized key of a spell name, to find it in a compendium index ("Fire Bolt", "fire bolt", "Fire-Bolt" are one). */
@@ -511,9 +527,9 @@ export function castActivitiesOf(spellcasting, found, { randomId, activation }) 
       const id = randomId();
       const perDay = list.kind === "perDay";
       activities.push({ _id: id, type: "cast", name: "", activation: { ...activation, override: false },
-        consumption: { targets: perDay ? [{ type: "activityUses", value: "1", scaling: {} }] : [], scaling: { allowed: false, max: "" }, spellSlot: true },
+        consumption: { targets: perDay ? [{ type: "activityUses", value: "1", scaling: {} }] : [], scaling: { allowed: false, max: "" }, spellSlot: false },
         uses: perDay ? { spent: 0, max: String(list.count ?? 1), recovery: [{ period: "day", type: "recoverAll" }] } : { spent: 0, max: "", recovery: [] },
-        spell: { uuid, level: spell.level, properties: spellcasting.noMaterial ? ["material"] : [], spellbook: true, ability: "",
+        spell: { uuid, level: spell.level, properties: spellcasting.noMaterial ? ["material"] : [], spellbook: true, ability: spellcasting.ability ?? "",
           challenge: { attack: null, save: null, override: false } } });
     }
   }

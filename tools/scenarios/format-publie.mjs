@@ -17,7 +17,7 @@
  * Run with the Core's runner: `node tools/scenario.mjs "<Homebrew repo>/tools/scenarios/format-publie.mjs"`, or on the bench.
  */
 const MODULE_ID = "dnd5e-combat";
-const FIRE_BOLT = "Compendium.dnd5e.spells24.Item.phbsplFireBolt00";
+const FIRE_BOLT = "Compendium.dnd5e.spells.Item.EOmsUcFQJTfG2oio";
 const ID = "scenario-legacy-bolt";
 const RAW_KEY = /\b(?:DHB|DND5ECOMBAT|DND5E)\.[A-Z][\w.]*/g;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));

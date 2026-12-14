@@ -1,20 +1,20 @@
 {
   "id": "darsh-homebrew",
-  "title": "DAS · Homebrew",
-  "description": "<strong>Beta.</strong> Step-by-step creator of automated items for Darshyne's Automation Suite (DAS): spells, features, magic items, monster features and custom conditions, built from DAS · Core's building blocks, without code. It also reads a pasted text into a first draft to check.",
-  "version": "0.7.0",
+  "title": "DAS Legacy · Homebrew (2014)",
+  "description": "Create 2014 dnd5e spells, features, equipment, NPCs and conditions with Legacy Core. Review suggested automation before saving.",
+  "version": "0.8.0",
   "authors": [
     {
       "name": "Darshyne"
     }
   ],
-  "url": "https://github.com/Darshyne/darsh-homebrew",
-  "license": "https://github.com/Darshyne/darsh-homebrew/blob/main/LICENSE",
-  "manifest": "https://github.com/Darshyne/darsh-homebrew/releases/latest/download/module.json",
-  "download": "https://github.com/Darshyne/darsh-homebrew/releases/latest/download/module.zip",
+  "url": "https://github.com/Janner3D/darsh-homebrew",
+  "license": "https://github.com/Janner3D/darsh-homebrew/blob/codex/2014-rules/LICENSE",
+  "manifest": "https://github.com/Janner3D/darsh-homebrew/releases/latest/download/module.json",
+  "download": "https://github.com/Janner3D/darsh-homebrew/releases/latest/download/module.zip",
   "compatibility": {
     "minimum": "14",
-    "verified": "14.371"
+    "verified": "14.370"
   },
   "relationships": {
     "systems": [
@@ -31,8 +31,9 @@
         "id": "dnd5e-combat",
         "type": "module",
         "compatibility": {
-          "minimum": "0.299.0"
-        }
+          "minimum": "0.305.0"
+        },
+        "manifest": "https://github.com/Janner3D/dnd5e-combat/releases/latest/download/module.json"
       }
     ]
   },

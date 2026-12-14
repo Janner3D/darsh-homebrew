@@ -8,7 +8,7 @@
  */
 import { MODULE_ID, loc, log } from "../shared.mjs";
 import { normalizeCondition, normalizeChange, definitionOf, conditionProblems, citedConditions, EFFECT_KEYS } from "../core/conditions.mjs";
-import { readConditions, saveCondition, readStore, readPacks } from "../adapter/store.mjs";
+import { readConditions, saveCondition, readStore, readPacks, serializeWrite } from "../adapter/store.mjs";
 import * as engine from "../adapter/engine.mjs";
 
 /** dnd5e's own status icons (used by path, never copied), and Foundry's. */
@@ -74,7 +74,11 @@ export function problemsOf({ identifier, condition }, { editing=false }={}) {
 /**
  * Saves a condition (created or edited). Refused while it has a problem. @returns {Promise<{saved: boolean, problems: Array}>}
  */
-export async function saveConditionDraft(identifier, condition, { editing=false }={}) {
+export function saveConditionDraft(...args) {
+  return serializeWrite(() => saveConditionDraftNow(...args));
+}
+
+async function saveConditionDraftNow(identifier, condition, { editing=false }={}) {
   if ( !game.user.isGM ) return { saved: false, problems: [["MJSeul", {}]] };
   if ( !engine.statusesSupported() ) return { saved: false, problems: [["CoreAncien", {}]] };
   const problems = problemsOf({ identifier, condition }, { editing });
@@ -120,7 +124,11 @@ export function usedBy(identifier) {
  * Removes a condition of this world. Its effects stay on the creatures that carry it, unless `removeFromBearers`: never by
  * itself. @returns {Promise<{removed: boolean, bearers: number, cleaned: number}>}
  */
-export async function removeCondition(identifier, { removeFromBearers=false }={}) {
+export function removeCondition(...args) {
+  return serializeWrite(() => removeConditionNow(...args));
+}
+
+async function removeConditionNow(identifier, { removeFromBearers=false }={}) {
   if ( !readConditions().entries[identifier] ) return { removed: false, bearers: 0, cleaned: 0 };
   const bearers = bearersOf(identifier);
   let cleaned = 0;
@@ -192,7 +200,7 @@ export async function openChangesEditor({ name, img, changes }) {
 /** Closes the editor and deletes its scratch item. */
 export async function closeChangesEditor(session) {
   if ( !session?.item ) return;
-  try { await session.effect?.sheet?.close(); } catch(_err) { /* already closed */ }
+  try { await session.effect?.sheet?.close(); } catch { /* already closed */ }
   if ( game.items.has(session.item.id) ) await session.item.delete();
 }
 

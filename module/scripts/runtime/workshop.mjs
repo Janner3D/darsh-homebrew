@@ -4,7 +4,7 @@
  */
 import { MODULE_ID, loc, log } from "../shared.mjs";
 import { isIdentifier, orphansOf, creationsOfItem, identifierStatus } from "../core/creations.mjs";
-import { readStore, creationOf, saveCreation, removeCreations } from "../adapter/store.mjs";
+import { readStore, creationOf, saveCreation, removeCreations, serializeWrite } from "../adapter/store.mjs";
 import { homebrewPack, createItem, itemExists } from "../adapter/compendium.mjs";
 import * as engine from "../adapter/engine.mjs";
 
@@ -44,6 +44,10 @@ export async function itemData({ sourceUuid=null, nature="spell", name, img="", 
     const n = NATURES[nature] ?? NATURES.spell;
     data = { type: n.type, system: n.subtype ? { type: { value: n.subtype } } : {} };
   }
+  // Work only on the new item's detached data. A revised template needs a mechanical conversion first.
+  const source = data.system?.source;
+  if ( source?.rules && String(source.rules) !== "2014" ) throw new Error(loc("Legacy.RevisedTemplate"));
+  foundry.utils.setProperty(data, "system.source", { ...(source ?? { custom: "Homebrew" }), rules: "2014" });
   data.name = String(name).trim();
   if ( img ) data.img = img;
   foundry.utils.setProperty(data, "system.identifier", identifier);
@@ -74,7 +78,11 @@ export function identityNotices({ identifier }) {
  * Crée l'item dans le compendium et range la création, sans recette. `base` : l'automatisation reprise du modèle.
  * @returns {Promise<Item>}
  */
-export async function createCreation({ sourceUuid=null, nature="spell", name, img="", identifier, override=false, base, keepBase=true, data=null }) {
+export function createCreation(...args) {
+  return serializeWrite(() => createCreationNow(...args));
+}
+
+async function createCreationNow({ sourceUuid=null, nature="spell", name, img="", identifier, override=false, base, keepBase=true, data=null }) {
   const problems = identityProblems({ name, identifier, override });
   if ( problems.length ) throw new Error(problems.map(([k]) => k).join(", "));
   const pack = homebrewPack();
@@ -107,7 +115,11 @@ export function preview(identifier, { recipes=[], base=null, keepBase=true }) {
  * `source` (Homebrew ++ lot 4) : the text a draft was read from, `{ fingerprint, language }` — kept with the creation when given,
  * removed with `null`, left as it is when omitted.
  */
-export async function saveAutomation(identifier, { recipes=[], keepBase=null, name=null, source, animation }={}) {
+export function saveAutomation(...args) {
+  return serializeWrite(() => saveAutomationNow(...args));
+}
+
+async function saveAutomationNow(identifier, { recipes=[], keepBase=null, name=null, source, animation }={}) {
   const current = creationOf(identifier);
   if ( !current ) throw new Error(`no creation "${identifier}"`);
   const next = { ...current, recipes, keepBase: keepBase ?? current.keepBase, name: name ?? current.name, recipesVersion: engine.recipes().version };
@@ -126,7 +138,11 @@ export async function saveAutomation(identifier, { recipes=[], keepBase=null, na
  * Retire une création ; son item reste dans le compendium, sauf avec `deleteItem`. La création est retirée **avant** l'item : la
  * suppression de l'item n'a alors plus rien à nettoyer (voir `onItemDeleted`).
  */
-export async function removeCreation(identifier, { deleteItem=false }={}) {
+export function removeCreation(...args) {
+  return serializeWrite(() => removeCreationNow(...args));
+}
+
+async function removeCreationNow(identifier, { deleteItem=false }={}) {
   const current = creationOf(identifier);
   if ( !current ) return false;
   await saveCreation(identifier, null);
@@ -136,7 +152,7 @@ export async function removeCreation(identifier, { deleteItem=false }={}) {
 
 /** Les uuid d'items supprimés en attente de nettoyage, et l'écriture en cours (les suppressions sont traitées l'une après l'autre). */
 const deleted = new Set();
-let cleaning = Promise.resolve([]);
+
 
 /**
  * Un item vient d'être supprimé (hook `deleteItem`, sur tous les clients) : le MJ actif retire la création dont c'était l'item
@@ -148,7 +164,7 @@ let cleaning = Promise.resolve([]);
 export function onItemDeleted(item) {
   if ( !game.user.isActiveGM || !item?.pack ) return Promise.resolve([]);
   deleted.add(item.uuid);
-  cleaning = cleaning.then(async () => {
+  const cleaning = serializeWrite(async () => {
     if ( !deleted.size ) return [];
     const store = readStore();
     const ids = [...deleted].flatMap(uuid => creationsOfItem(store, uuid));
@@ -168,7 +184,11 @@ export function onItemDeleted(item) {
  * gardées et signalées. `notify` : dire au MJ ce qui a été fait.
  * @returns {Promise<{ removed: string[], unknown: string[] }>}  les identifiants
  */
-export async function cleanOrphans({ notify=true }={}) {
+export function cleanOrphans(...args) {
+  return serializeWrite(() => cleanOrphansNow(...args));
+}
+
+async function cleanOrphansNow({ notify=true }={}) {
   if ( !game.user.isActiveGM ) return { removed: [], unknown: [] };
   const store = readStore();
   const { orphans, unknown } = orphansOf(store, itemExists);

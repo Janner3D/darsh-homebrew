@@ -14,7 +14,7 @@
  * Run on the bench: `npm run banc:passe -- "<Homebrew repo>/tools/scenarios/cote-joueur.mjs"`.
  */
 const MODULE_ID = "dnd5e-combat";
-const FIRE_BOLT = "Compendium.dnd5e.spells24.Item.phbsplFireBolt00";
+const FIRE_BOLT = "Compendium.dnd5e.spells.Item.EOmsUcFQJTfG2oio";
 const ID = "scenario-player-bolt";
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 

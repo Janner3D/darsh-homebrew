@@ -84,6 +84,7 @@ export function registerConditions(register=engine.registerStatuses) {
  */
 export function listenForStatuses() {
   Hooks.once("dnd5e-combat.registerStatuses", register => {
+    if ( !engine.legacyWorld() ) return;
     registerSettings(() => refresh());
     registerConditions(register);
   });

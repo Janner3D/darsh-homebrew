@@ -8,11 +8,11 @@
  */
 import { MODULE_ID, loc, log } from "../shared.mjs";
 import { creatureFieldsFrom, featureItemFrom, actorDataFrom, biographyOf, featureVerdict, plainActivities, plainEffects,
-  markedStatBlock, spellKey } from "../core/creature.mjs";
+  markedStatBlock, revisedStatBlock, spellKey } from "../core/creature.mjs";
 import { withCreature, withoutCreature, featureUuid, creatureOfUuid, normalizeCreatures } from "../core/creatures.mjs";
 import { draftFrom, recipesOf } from "../core/draft.mjs";
 import { isIdentifier, withCreation } from "../core/creations.mjs";
-import { readStore, readCreatures, saveCreatures, saveStore } from "../adapter/store.mjs";
+import { readStore, readCreatures, saveCreatures, saveStore, serializeWrite } from "../adapter/store.mjs";
 import { creaturesPack, ensureCreaturesPack, createActor } from "../adapter/creatures-pack.mjs";
 import * as engine from "../adapter/engine.mjs";
 import { htmlLines } from "../adapter/html.mjs";
@@ -28,29 +28,18 @@ function statusName(status) {
 /** The icon of a condition, for its effect. */
 const statusIcon = status => CONFIG.statusEffects?.find(s => s.id === status)?.img ?? "";
 
-/**
- * Spells found BY NAME in the installed compendiums, through their indexes (no document loaded): official modules first (a
- * protected package: Foundry's premium content), then the dnd5e system (its 2024 spells before its 2014 ones), then the world's
- * compendiums, then the other modules. A translated compendium is matched on its original English name too (Babele keeps it in
- * the index as `originalName`).
- * @param {string[]} names
- * @returns {Record<string, string>}  spell key (core/creature.mjs `spellKey`) -> uuid
- */
+/** Use the 2014 SRD first. Other packs must explicitly identify a legacy spell, including premium packs. */
 export function findSpells(names) {
   const wanted = new Set(names.map(spellKey));
   if ( !wanted.size ) return {};
-  const rank = pack => {
-    const pkg = (pack.metadata.packageType === "module") ? game.modules.get(pack.metadata.packageName) : null;
-    if ( pkg?.protected ) return 0;
-    if ( pack.metadata.packageType === "system" ) return /24$/.test(pack.metadata.name) ? 1 : 2;
-    if ( pack.metadata.packageType === "world" ) return 3;
-    return 4;
-  };
-  const packs = game.packs.filter(p => p.documentName === "Item").sort((a, b) => rank(a) - rank(b));
-  const found = {};
+  const rank = pack => pack.collection === "dnd5e.spells" ? 0 : (pack.metadata?.packageType === "world" ? 1 : 2);
+  const packs = game.packs.filter(p => p.documentName === "Item" && p.collection !== "dnd5e.spells24")
+    .sort((a, b) => rank(a) - rank(b));
+  const found = Object.create(null);
   for ( const pack of packs ) {
     for ( const entry of pack.index ) {
-      if ( entry.type && (entry.type !== "spell") ) continue;
+      const rules = entry.system?.source?.rules;
+      if ( entry.type !== "spell" || !(rules === "2014" || (!rules && pack.collection === "dnd5e.spells")) ) continue;
       for ( const name of [entry.name, entry.originalName, entry.flags?.babele?.originalName] ) {
         const key = spellKey(name);
         if ( key && wanted.has(key) && !found[key] ) found[key] = entry.uuid ?? `Compendium.${pack.collection}.Item.${entry._id}`;
@@ -58,6 +47,22 @@ export function findSpells(names) {
     }
   }
   return found;
+}
+
+// Revalidate both cast links and prepared copies before any compendium writes, including a re-creation.
+// This closes the gap between review and save if an index is stale or a caller supplied its own links.
+export async function verifiedSpells(names, found) {
+  const docs = new Map();
+  for ( const key of new Set(names.map(spellKey)) ) {
+    const uuid = Object.hasOwn(found, key) && found[key];
+    if ( !uuid || docs.has(uuid) ) continue;
+    const doc = await fromUuid(uuid);
+    if ( doc?.type !== "spell" || doc.system?.source?.rules !== "2014" || uuid.startsWith("Compendium.dnd5e.spells24.") ) {
+      throw new Error(loc("Creature.SortsAbsents", { spells: key }));
+    }
+    docs.set(uuid, doc);
+  }
+  return docs;
 }
 
 /** The spell names a creature's features ask for. */
@@ -112,6 +117,7 @@ export function readCreatureText(text, { language=null }={}) {
 /** What stops a creature from being created under this identifier (empty: nothing). `DHB.<key>` keys and their data. */
 export function creatureProblems(fields, { override=false }={}) {
   const out = [];
+  if ( fields?.revised ) out.push(["Creature.Revised"]);
   if ( !String(fields?.name ?? "").trim() ) out.push(["Identite.NomRequis"]);
   if ( !isIdentifier(fields?.identifier) ) out.push(["Identite.IdentifiantFaux"]);
   else if ( readCreatures().entries[fields.identifier] && !override ) out.push(["Creature.DejaCreee", { id: fields.identifier }]);
@@ -137,14 +143,21 @@ export function creatureProblems(fields, { override=false }={}) {
  * @param {string} [args.img]
  * @returns {Promise<{actor: Actor, saved: string[], refused: Array<{identifier: string, problems: string[]}>}>}
  */
-export async function createCreature({ reading, fields, drafts=[], override=false, img="", spells=null }) {
+export function createCreature(args) {
+  return serializeWrite(() => createCreatureNow(args));
+}
+
+async function createCreatureNow({ reading, fields, drafts=[], override=false, img="", spells=null }) {
+  if ( revisedStatBlock(reading) || fields?.revised ) throw new Error(loc("Creature.Revised"));
   const problems = creatureProblems(fields, { override });
   if ( problems.length ) throw new Error(problems.map(([k]) => k).join(", "));
-  const pack = await ensureCreaturesPack();
-  if ( !pack ) throw new Error("creature compendium missing");
   const identifier = fields.identifier;
   const kept = fields.features.map((f, i) => ({ f, i })).filter(({ f }) => f.include);
-  const found = spells ?? findSpells(spellNamesOf(fields.features));
+  const names = spellNamesOf(kept.map(({ f }) => f));
+  const found = spells ?? findSpells(names);
+  const docs = await verifiedSpells(names, found);
+  const pack = await ensureCreaturesPack();
+  if ( !pack ) throw new Error("creature compendium missing");
   const items = kept.map(({ f }) => featureData(f, { creature: identifier, spells: found }));
   const data = actorDataFrom(fields, { biography: biographyOf(reading?.text ?? ""), img, flags: { [MODULE_ID]: { creature: identifier } } });
   data.items = items.map(item => ({ ...item, _id: foundry.utils.randomID() }));
@@ -153,7 +166,7 @@ export async function createCreature({ reading, fields, drafts=[], override=fals
     for ( const list of f.spellcasting.lists.filter(l => l.kind === "slots") ) {
       if ( list.level && list.count ) foundry.utils.setProperty(data, `system.spells.spell${list.level}`, { value: list.count, override: list.count });
       for ( const spell of list.spells ) {
-        const doc = found[spellKey(spell.name)] ? await fromUuid(found[spellKey(spell.name)]) : null;
+        const doc = docs.get(found[spellKey(spell.name)]);
         if ( !doc ) continue;
         const copy = doc.toObject();
         delete copy._id; delete copy.folder; delete copy._stats;
@@ -164,7 +177,7 @@ export async function createCreature({ reading, fields, drafts=[], override=fals
     }
   }
   // A creature made again under the same identifier (forced): the old actor goes first, with its record and automations.
-  if ( readCreatures().entries[identifier] ) await removeCreature(identifier, { deleteActor: true });
+  if ( readCreatures().entries[identifier] ) await removeCreatureNow(identifier, { deleteActor: true });
   const actor = await createActor(pack, data);
   if ( !actor ) throw new Error("actor creation refused");
   const features = {};
@@ -197,27 +210,34 @@ export async function createCreature({ reading, fields, drafts=[], override=fals
  * @returns {Promise<{saved: boolean, problems: string[]}>}
  */
 export async function saveFeatureAutomation(creature, featureIdentifier, { recipes=[] }={}) {
-  const record = readCreatures().entries[creature];
-  const feature = record?.features?.[featureIdentifier];
-  if ( !feature ) throw new Error(`no feature "${featureIdentifier}" on creature "${creature}"`);
-  const store = readStore();
-  if ( !recipes.length ) {
-    if ( store.entries[featureIdentifier] ) await saveStore(withCreation(store, featureIdentifier, null));
+  return serializeWrite(async () => {
+    const record = readCreatures().entries[creature];
+    const feature = record?.features?.[featureIdentifier];
+    if ( !feature ) throw new Error(`no feature "${featureIdentifier}" on creature "${creature}"`);
+    const store = readStore();
+    if ( !recipes.length ) {
+      if ( store.entries[featureIdentifier] ) await saveStore(withCreation(store, featureIdentifier, null));
+      return { saved: true, problems: [] };
+    }
+    const creation = { ...(store.entries[featureIdentifier] ?? {}), uuid: featureUuid(record.uuid, feature.id), name: feature.name, recipes,
+      base: null, keepBase: true, recipesVersion: engine.recipes()?.version ?? 1, creature };
+    const { problems } = preview(featureIdentifier, creation);
+    if ( problems.length ) return { saved: false, problems };
+    await saveStore(withCreation(store, featureIdentifier, creation));
     return { saved: true, problems: [] };
-  }
-  const creation = { ...(store.entries[featureIdentifier] ?? {}), uuid: featureUuid(record.uuid, feature.id), name: feature.name, recipes,
-    base: null, keepBase: true, recipesVersion: engine.recipes()?.version ?? 1, creature };
-  const { problems } = preview(featureIdentifier, creation);
-  if ( problems.length ) return { saved: false, problems };
-  await saveStore(withCreation(store, featureIdentifier, creation));
-  return { saved: true, problems: [] };
+  });
 }
 
 /**
  * Removes a creature: its record and its features' automations (one write each); its actor too with `deleteActor`.
  * @returns {Promise<string[]>}  the creations removed
  */
-export async function removeCreature(identifier, { deleteActor=false }={}) {
+export function removeCreature(identifier, options) {
+  return serializeWrite(() => removeCreatureNow(identifier, options));
+}
+
+// Replacement, deletion hooks and orphan cleanup already hold the shared settings queue.
+async function removeCreatureNow(identifier, { deleteActor=false }={}) {
   const creatures = readCreatures();
   const record = creatures.entries[identifier];
   const { creatures: next, creations, removed } = withoutCreature(creatures, readStore(), identifier);
@@ -233,13 +253,16 @@ export async function removeCreature(identifier, { deleteActor=false }={}) {
  * deleting it removes nothing.
  */
 export async function onActorDeleted(actor, options={}) {
-  if ( !game.user.isActiveGM || !actor?.pack || options.dhbCleaned ) return [];
-  const identifier = creatureOfUuid(readCreatures(), actor.uuid);
-  if ( !identifier ) return [];
-  const name = readCreatures().entries[identifier]?.name ?? identifier;
-  const removed = await removeCreature(identifier);
-  ui.notifications.info(loc("Creature.Supprimee", { name }));
-  return removed;
+  if ( !actor?.pack || options.dhbCleaned ) return [];
+  return serializeWrite(async () => {
+    if ( !game.user.isActiveGM ) return [];
+    const identifier = creatureOfUuid(readCreatures(), actor.uuid);
+    if ( !identifier ) return [];
+    const name = readCreatures().entries[identifier]?.name ?? identifier;
+    const removed = await removeCreatureNow(identifier);
+    ui.notifications.info(loc("Creature.Supprimee", { name }));
+    return removed;
+  });
 }
 
 /** The workshop creature an actor is (the compendium actor or a copy: same identifier), or null. */
@@ -258,14 +281,16 @@ export function listCreatures() {
 
 /** Records whose actor is gone (deleted while no GM was there): removed at load, like orphan creations. */
 export async function cleanCreatureOrphans() {
-  if ( !game.user.isActiveGM ) return [];
-  const pack = creaturesPack();
-  if ( !pack ) return [];
-  const gone = Object.entries(normalizeCreatures(readCreatures()).entries).filter(([, c]) => !pack.index.has(foundry.utils.parseUuid(c.uuid ?? "")?.id ?? ""))
-    .map(([id]) => id);
-  for ( const id of gone ) await removeCreature(id);
-  if ( gone.length ) log.info(`creature record(s) without actor removed: ${gone.join(", ")}`);
-  return gone;
+  return serializeWrite(async () => {
+    if ( !game.user.isActiveGM ) return [];
+    const pack = creaturesPack();
+    if ( !pack ) return [];
+    const gone = Object.entries(normalizeCreatures(readCreatures()).entries).filter(([, c]) => !pack.index.has(foundry.utils.parseUuid(c.uuid ?? "")?.id ?? ""))
+      .map(([id]) => id);
+    for ( const id of gone ) await removeCreatureNow(id);
+    if ( gone.length ) log.info(`creature record(s) without actor removed: ${gone.join(", ")}`);
+    return gone;
+  });
 }
 
 
@@ -274,14 +299,16 @@ export async function cleanCreatureOrphans() {
  * @returns {Promise<boolean>}  whether it was created now
  */
 export async function ensureFeatureCreation(creature, featureIdentifier) {
-  const record = readCreatures().entries[creature];
-  const feature = record?.features?.[featureIdentifier];
-  if ( !feature ) throw new Error(`no feature "${featureIdentifier}" on creature "${creature}"`);
-  const store = readStore();
-  if ( store.entries[featureIdentifier] ) return false;
-  await saveStore(withCreation(store, featureIdentifier, { uuid: featureUuid(record.uuid, feature.id), name: feature.name, recipes: [], base: null,
-    keepBase: true, recipesVersion: engine.recipes()?.version ?? 1, creature }));
-  return true;
+  return serializeWrite(async () => {
+    const record = readCreatures().entries[creature];
+    const feature = record?.features?.[featureIdentifier];
+    if ( !feature ) throw new Error(`no feature "${featureIdentifier}" on creature "${creature}"`);
+    const store = readStore();
+    if ( store.entries[featureIdentifier] ) return false;
+    await saveStore(withCreation(store, featureIdentifier, { uuid: featureUuid(record.uuid, feature.id), name: feature.name, recipes: [], base: null,
+      keepBase: true, recipesVersion: engine.recipes()?.version ?? 1, creature }));
+    return true;
+  });
 }
 
 /** The pasted text a creature was made from, back from its biography (one paragraph per line). */

@@ -1,5 +1,5 @@
 /**
- * A creature from a pasted stat block, end to end — an INVENTED creature, the "Bog Strangler" (2024 layout):
+ * A creature from a pasted stat block, end to end — an INVENTED creature, the "Bog Strangler" (intentional 2024 import compatibility case in a 2014 world):
  *  - `api.mcp.creatureLire` reads it: header (AC, HP, speeds, abilities, CR) and four features; what DAS will do with each:
  *    Multiattack and the Lash's Prone are read by DAS · Core in play (code and NPC text layer), the Sticky Mire is dnd5e's data
  *    (a save with a native Restrained effect);

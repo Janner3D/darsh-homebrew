@@ -11,7 +11,7 @@ import { MODULE_ID, log } from "../shared.mjs";
 import { compileTable, suggestIdentifier } from "../core/creations.mjs";
 import { parseJson, summarizeImport, withPack, withoutPack, withEnabled, packStatus, buildPack, packToJson, packFileName, ENGINE_ID } from "../core/packs.mjs";
 import { citedConditions } from "../core/conditions.mjs";
-import { readStore, readPacks, savePacks, readConditions } from "../adapter/store.mjs";
+import { readStore, readPacks, savePacks, readConditions, serializeWrite } from "../adapter/store.mjs";
 import { homebrewPack } from "../adapter/compendium.mjs";
 import * as engine from "../adapter/engine.mjs";
 import * as anim from "../adapter/animations.mjs";
@@ -21,10 +21,46 @@ import { creationAnimations } from "../core/animations.mjs";
 export function previewPack(input) {
   const { raw, errors } = (typeof input === "string") ? parseJson(input) : { raw: input, errors: [] };
   if ( errors.length ) return { pack: null, errors, ruleErrors: {}, warnings: [], canImport: false };
-  return summarizeImport(raw, {
+  const summary = summarizeImport(raw, {
     engine: { ...engine.validators(), ...anim.validators(), validateCondition }, store: readPacks(), env: engine.environment(),
     creations: Object.keys(readStore().entries), builtin: engine.builtinIds(), worldConditions: Object.keys(readConditions().entries)
   });
+  // readPack detached the documents. Check the entire batch before replaceItems can delete a previous import.
+  const documents = summary.pack?.items?.documents ?? [];
+  const ids = new Set();
+  const record = value => value && typeof value === "object" && !Array.isArray(value);
+  if ( documents.some(doc => {
+    if ( !record(doc) || (doc._id && ids.has(doc._id)) ) return true;
+    if ( doc._id ) ids.add(doc._id);
+    if ( game.documentTypes?.Item && !game.documentTypes.Item.includes(doc.type) ) return true;
+    const source = doc.system?.source;
+    return typeof doc.name !== "string" || !doc.name.trim() || typeof doc.type !== "string" || !doc.type.trim()
+      || (doc.system != null && !record(doc.system)) || (source != null && !record(source))
+      || (source?.rules != null && source.rules !== "" && String(source.rules) !== "2014");
+  }) ) {
+    summary.errors.push({ code: "Items", data: {} });
+    summary.canImport = false;
+  }
+  if ( summary.canImport ) {
+    for ( const doc of documents ) {
+      doc.system ??= {};
+      doc.system.source ??= { custom: "Homebrew" };
+      doc.system.source.rules = "2014";
+      // Validate a detached instance before replacing any existing compendium items.
+      if ( typeof globalThis.Item?.implementation === "function" ) {
+        try {
+          const trial = new Item.implementation(cleanDocument(structuredClone(doc)), { strict: true });
+          trial.validate({ strict: true });
+          if ( trial.invalid ) throw new Error("invalid item");
+        } catch {
+          summary.errors.push({ code: "Items", data: {} });
+          summary.canImport = false;
+          break;
+        }
+      }
+    }
+  }
+  return summary;
 }
 
 /**
@@ -42,7 +78,11 @@ function validateCondition(definition, pack) {
  * ceux d'une version précédente du même pack sont remplacés.
  * @returns {Promise<{imported: boolean, summary: object, items: number}>}
  */
-export async function importPack(input) {
+export function importPack(...args) {
+  return serializeWrite(() => importPackNow(...args));
+}
+
+async function importPackNow(input) {
   const summary = previewPack(input);
   if ( !summary.canImport ) return { imported: false, summary, items: 0 };
   const { pack } = summary;
@@ -50,6 +90,11 @@ export async function importPack(input) {
   const stored = { ...pack };
   delete stored.items;   // les items vivent dans le compendium, pas dans le réglage
   const items = await replaceItems(pack.id, pack.title, documents);
+  if ( items === null && documents.length ) {
+    summary.canImport = false;
+    summary.errors.push({ code: "Items", data: {} });
+    return { imported: false, summary, items: 0 };
+  }
   if ( items !== null ) stored.itemCount = items;
   await savePacks(withPack(readPacks(), stored, { importedAt: Date.now() }));
   log.info(`pack ${pack.id} ${pack.version} imported (${summary.ruleCount} rule(s), ${items ?? 0} item(s))`);
@@ -57,14 +102,22 @@ export async function importPack(input) {
 }
 
 /** Active ou désactive un pack importé. */
-export async function setPackEnabled(id, enabled) {
+export function setPackEnabled(...args) {
+  return serializeWrite(() => setPackEnabledNow(...args));
+}
+
+async function setPackEnabledNow(id, enabled) {
   if ( !readPacks().packs[id] ) return false;
   await savePacks(withEnabled(readPacks(), id, enabled));
   return true;
 }
 
 /** Retire un pack ; ses items restent dans le compendium, sauf `deleteItems`. */
-export async function removePack(id, { deleteItems=false }={}) {
+export function removePack(...args) {
+  return serializeWrite(() => removePackNow(...args));
+}
+
+async function removePackNow(id, { deleteItems=false }={}) {
   if ( !readPacks().packs[id] ) return false;
   if ( deleteItems ) await replaceItems(id, null, []);
   await savePacks(withoutPack(readPacks(), id));
@@ -170,15 +223,17 @@ async function replaceItems(id, title, documents) {
     return null;
   }
   const docs = await pack.getDocuments();
-  const old = docs.filter(d => d.getFlag(MODULE_ID, "pack") === id).map(d => d.id);
-  if ( old.length ) await Item.implementation.deleteDocuments(old, { pack: pack.collection });
+  const previous = docs.filter(d => d.getFlag(MODULE_ID, "pack") === id);
+  const old = previous.map(d => d.id);
+  const options = { pack: pack.collection };
   let folder = pack.folders.find(f => f.getFlag(MODULE_ID, "pack") === id) ?? null;
   if ( !documents.length ) {
+    if ( old.length ) await Item.implementation.deleteDocuments(old, options);
     if ( folder ) await folder.delete();
     return 0;
   }
   folder ??= await Folder.implementation.create({ name: title ?? id, type: "Item", flags: { [MODULE_ID]: { pack: id } } }, { pack: pack.collection });
-  const taken = new Set(pack.index.map(e => e._id));
+  const taken = new Set(pack.index.map(e => e._id).filter(key => !old.includes(key)));
   const data = documents.map(d => {
     const doc = cleanDocument(structuredClone(d));
     if ( doc._id && taken.has(doc._id) ) delete doc._id;
@@ -186,11 +241,25 @@ async function replaceItems(id, title, documents) {
     foundry.utils.setProperty(doc, `flags.${MODULE_ID}.pack`, id);
     return doc;
   });
-  const keep = data.filter(d => d._id);
-  const fresh = data.filter(d => !d._id);
-  const created = [
-    ...(keep.length ? await Item.implementation.createDocuments(keep, { pack: pack.collection, keepId: true, keepEmbeddedIds: true }) : []),
-    ...(fresh.length ? await Item.implementation.createDocuments(fresh, { pack: pack.collection, keepEmbeddedIds: true }) : [])
-  ];
-  return created.length;
+  const backups = previous.map(d => d.toObject());
+  const createOptions = { ...options, keepId: true, keepEmbeddedIds: true };
+  // One bulk creation. Record the IDs in advance so a partial failure is reversible.
+  const idsOfData = new Set(data.map(d => d._id).filter(Boolean));
+  for ( const doc of data ) {
+    if ( !doc._id ) {
+      do { doc._id = foundry.utils.randomID(); } while ( taken.has(doc._id) || idsOfData.has(doc._id) );
+      idsOfData.add(doc._id);
+    }
+  }
+  if ( old.length ) await Item.implementation.deleteDocuments(old, options);
+  try {
+    const created = await Item.implementation.createDocuments(data, createOptions);
+    if ( created.length !== data.length ) throw new Error("Incomplete Homebrew pack import");
+    return created.length;
+  } catch (error) {
+    const partial = data.map(d => d._id).filter(key => pack.index.has(key));
+    if ( partial.length ) await Item.implementation.deleteDocuments(partial, options);
+    if ( backups.length ) await Item.implementation.createDocuments(backups, createOptions);
+    throw error;
+  }
 }

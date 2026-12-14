@@ -9,7 +9,7 @@
  */
 
 /** The tracker. */
-export const REPOSITORY = "Darshyne/dnd5e-combat";
+export const REPOSITORY = "Janner3D/dnd5e-combat";
 
 /** The issue form of the tracker (`.github/ISSUE_TEMPLATE/`), for requests written by hand. */
 export const ISSUE_FORM = "automation-request.yml";
@@ -85,7 +85,7 @@ export function importerOf(flags, moduleOf) {
   return null;
 }
 
-/** The book line: "Book, p. 12 · rules 2024", or the custom label, or "". */
+/** The book line: "Book, p. 12 · rules 2014", or the custom label, or "". */
 function bookLine({ book, page, rules, custom }) {
   const main = book ? `${book}${page ? `, p. ${page}` : ""}` : custom;
   return [main, rules ? `rules ${rules}` : ""].filter(Boolean).join(" · ");
@@ -99,7 +99,7 @@ function capped(lines, max) {
 
 const STATUS_TEXT = {
   rules: "rules — DAS reads rules for this item",
-  engine: "engine — no rule, DAS · Core handles the item in its own code",
+  engine: "engine — no rule, DAS Legacy · Core handles the item in its own code",
   data: "data only — no rule; its dnd5e activities are resolved by the general rules",
   none: "nothing — no rule and no activity"
 };
@@ -114,9 +114,9 @@ const IDENTIFIER_TEXT = {
 /** Who brings a layer, in the request's words. */
 function originText({ kind, id }, titles) {
   switch ( kind ) {
-    case "engine": return "DAS · Core";
+    case "engine": return "DAS Legacy · Core";
     case "pack": return `pack "${clip(titles.packs?.[id] ?? id, 80)}" (${code(id)})`;
-    case "creations": return "a DAS · Homebrew creation";
+    case "creations": return "a DAS Legacy · Homebrew creation";
     case "module": return `module "${clip(titles.modules?.[id] ?? id, 80)}" (${code(id)})`;
     case "text": return "the feature's text";
     case "enchant": return "an enchantment";
@@ -161,10 +161,10 @@ export function buildRequest({ kind, item, view, importer=null, homebrew={}, tit
   const activities = (view?.activities ?? []).map(a => `${a.type} × ${a.count}`).join(", ") || "none";
 
   const origin = [];
-  if ( homebrew?.creation ) origin.push(`- DAS · Homebrew creation ${code(homebrew.creation)}`);
+  if ( homebrew?.creation ) origin.push(`- DAS Legacy · Homebrew creation ${code(homebrew.creation)}`);
   if ( homebrew?.pack?.id ) origin.push(`- imported with the automation pack "${clip(homebrew.pack.title ?? homebrew.pack.id, 80)}" (${code(homebrew.pack.id)})`);
 
-  const versionLine = [["DAS · Core", versions.core], ["DAS · Homebrew", versions.homebrew], ["dnd5e", versions.dnd5e],
+  const versionLine = [["DAS Legacy · Core", versions.core], ["DAS Legacy · Homebrew", versions.homebrew], ["dnd5e", versions.dnd5e],
     ["Foundry", versions.foundry]].map(([n, v]) => `${n} ${clip(v ?? "?", 20)}`).join(" · ");
 
   const fields = {
@@ -176,7 +176,7 @@ export function buildRequest({ kind, item, view, importer=null, homebrew={}, tit
       : "none — the item has no identifier",
     book: [bookLine(facts), facts.compendiumSource ? `compendium source ${facts.compendiumSource}` : ""].filter(Boolean).join("\n") || "unknown",
     importer: importer ? `${importer.title} (${importer.id})` : "none detected",
-    versions: versionLine
+    versions: "D&D 2014 · " + versionLine
   };
 
   const make = cap => {
@@ -185,7 +185,7 @@ export function buildRequest({ kind, item, view, importer=null, homebrew={}, tit
     if ( unresolved.length ) verdict.push("", "Role selectors that found nothing (their keys are dropped):", ...capped(unresolved, cap));
     verdict.push("", `Activities: ${activities}${view?.effects ? ` · effects: ${view.effects}` : ""}`);
     if ( origin.length ) verdict.push("", "Origin:", ...origin);
-    if ( mechanics.length ) verdict.push("", "Mechanics the text asks for and no recipe writes (read by DAS · Homebrew):", ...capped(mechanics, cap));
+    if ( mechanics.length ) verdict.push("", "Mechanics the text asks for and no recipe writes (read by DAS Legacy · Homebrew):", ...capped(mechanics, cap));
     if ( unread ) verdict.push("", `Sentences of the text DAS did not understand: ${unread} (not quoted).`);
     const all = { ...fields, verdict: verdict.join("\n"),
       details: kind === "problem"
@@ -200,7 +200,7 @@ export function buildRequest({ kind, item, view, importer=null, homebrew={}, tit
       section("What DAS reads today", all.verdict),
       section("Versions", all.versions),
       section("What happens / what is expected", all.details),
-      "---\n_Sent from the DAS · Homebrew verdict window. The item's description is never included._"
+      "---\n_Sent from the DAS Legacy · Homebrew verdict window. The item's description is never included._"
     ].join("\n\n");
     return { body, all };
   };

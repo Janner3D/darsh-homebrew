@@ -36,7 +36,8 @@ function collections() {
   }
   const world = (documentName, collection) => ({ documentName, rank: "world", packId: null, packLabel: game.i18n.localize(`DOCUMENT.${documentName}s`),
     packageId: null, packageTitle: game.world.title, size: collection.size,
-    entries: Array.from(collection, d => ({ uuid: d.uuid, name: d.name, type: d.type, img: d.img, identifier: d.system?.identifier ?? null })) });
+    entries: Array.from(collection, d => ({ uuid: d.uuid, name: d.name, type: d.type, img: d.img, identifier: d.system?.identifier ?? null,
+      rules: d.system?.source?.rules ?? d.system?.details?.source?.rules })) });
   out.push(world("Item", game.items), world("Actor", game.actors));
   return out;
 }
@@ -100,6 +101,9 @@ export function typesOfNature(nature, natures) {
 
 /** Hooks that may rename or move an entry without changing a compendium's size: the index is built again. */
 export function registerRecognition() {
-  for ( const hook of ["updateItem", "updateActor"] ) Hooks.on(hook, (doc, changes) => { if ( changes && ("name" in changes) ) invalidate(); });
+  for ( const hook of ["updateItem", "updateActor"] ) Hooks.on(hook, (doc, changes) => {
+    if ( changes && (("name" in changes) || ("type" in changes) || changes.system?.source || changes.system?.details?.source
+      || ("identifier" in (changes.system ?? {})) || ("system.source.rules" in changes) || ("system.identifier" in changes)) ) invalidate();
+  });
   Hooks.on("babele.ready", () => invalidate());
 }

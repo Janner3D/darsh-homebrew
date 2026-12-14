@@ -1,6 +1,6 @@
 /**
  * A workshop creature (Homebrew ++): its limits, then one of its features automated by hand and used in a fight — an INVENTED
- * creature, the « Reed Stalker » (2024 layout), with two features of the same name.
+ * creature, the « Reed Stalker » (2014 layout), with two features of the same name.
  *
  *  1. Limits, as specified (SPEC « Créatures »): two features of the same name get `<creature>-<feature>` and `…-2`; making the same
  *     creature again is refused (« already created »), and allowed when forced — the old actor, its record and its automations
@@ -19,18 +19,17 @@ const ID = "reed-stalker";
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const TEXT = `Reed Stalker
 Medium Beast, Unaligned
-AC 12 Initiative +2 (12)
-HP 22 (4d8 + 4)
+Armor Class 12
+Hit Points 22 (4d8 + 4)
 Speed 30 ft., Swim 20 ft.
-MOD SAVE MOD SAVE MOD SAVE
-Str 14 +2 +2 Dex 14 +2 +2 Con 12 +1 +1
-Int 2 −4 −4 Wis 12 +1 +1 Cha 4 −3 −3
-Senses Passive Perception 11
+STR DEX CON INT WIS CHA
+14 (+2) 14 (+2) 12 (+1) 2 (-4) 12 (+1) 4 (-3)
+Senses passive Perception 11
 Languages None
-CR 1 (XP 200; PB +2)
+Challenge 1 (200 XP)
 Actions
-Claw. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Slashing damage.
-Claw. Melee Attack Roll: +4, reach 5 ft. Hit: 4 (1d4 + 2) Piercing damage.`;
+Claw. Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage.
+Claw. Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 4 (1d4 + 2) piercing damage.`;
 
 export default {
   name: "homebrew — a workshop creature: its limits, a feature automated by hand, used in a fight",

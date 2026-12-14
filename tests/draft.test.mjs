@@ -184,6 +184,7 @@ describe("a pasted text becomes dnd5e item data", () => {
 
     const body = reading.text.slice(reading.body.start);
     const data = itemDataFrom(fields, { description: descriptionOf(body), randomId });
+    expect(data.system.source).toEqual({ custom: "Homebrew", rules: "2014" });
     expect(data.type).toBe("spell");
     expect(data.name).toBe("Ember Lash");
     expect(data.system).toMatchObject({ level: 2, school: "evo", properties: ["vocal", "somatic", "material", "concentration"],

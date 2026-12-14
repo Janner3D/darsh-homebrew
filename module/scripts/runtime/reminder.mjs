@@ -8,7 +8,7 @@
  */
 import { MODULE_ID } from "../shared.mjs";
 import { reminderFrom, reminderOf, remindsNow, withoutAutomated } from "../core/reminder.mjs";
-import { creationOf, saveCreation, remindersOn } from "../adapter/store.mjs";
+import { creationOf, saveCreation, remindersOn, serializeWrite } from "../adapter/store.mjs";
 import { summaryOfPasted, creationIdOf } from "./reader.mjs";
 
 /** The flag's key under the module's flags. */
@@ -49,7 +49,11 @@ export function reminderOnFor(identifier, item) {
  * Switches a creation's reminder on or off (GM): in its record (copies on sheets follow) and on its compendium item.
  * @returns {Promise<boolean>} whether the creation exists
  */
-export async function setReminderOn(identifier, on) {
+export function setReminderOn(...args) {
+  return serializeWrite(() => setReminderOnNow(...args));
+}
+
+async function setReminderOnNow(identifier, on) {
   const current = creationOf(identifier);
   if ( !current ) return false;
   await saveCreation(identifier, { ...current, reminder: !!on });

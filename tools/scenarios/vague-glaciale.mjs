@@ -1,6 +1,6 @@
 /**
  * Une création de l'atelier jouée en combat, de bout en bout (SPEC §0, à vérifier en jeu) :
- *  - « Vague glaciale », variante de Vague tonnante (PHB) faite par `api.mcp.creer` : sa poussée (contenu `thunderwave` du moteur)
+ *  - « Vague glaciale », variante de Vague tonnante (SRD 5.1) faite par `api.mcp.creer` : sa poussée (contenu `thunderwave` du moteur)
  *    est reprise en « base » sous le nouvel identifiant `vague-glaciale` ;
  *  - deux recettes ajoutées par `api.mcp.automatiser` : À terre sur un échec (`outcomeStatus`) et +1d6 froid sur ses propres
  *    dégâts (`bonusDamage`, « cet objet seulement ») ;
@@ -10,7 +10,7 @@
  * Se lance avec le lanceur du moteur : `node tools/scenario.mjs "../Foundry dnd5e homebrew/tools/scenarios"` (depuis le dépôt du moteur).
  */
 const ID = "vague-glaciale";
-const THUNDERWAVE = "Compendium.dnd-players-handbook.spells.phbsplThunderwav";
+const THUNDERWAVE = "Compendium.dnd5e.spells.Item.WTbOQBsarsL1LuXJ";
 
 export default {
   name: "homebrew — Vague glaciale (variante de Vague tonnante + À terre + 1d6 froid)",

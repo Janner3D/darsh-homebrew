@@ -1,5 +1,5 @@
 /**
- * The creator window, step by step, as a GM clicks it (Homebrew ++), then the creations in a fight — SRD 5.2 models only.
+ * The creator window, step by step, as a GM clicks it (Homebrew ++), then the creations in a fight — SRD 5.1 models only.
  *
  *  1. A variant of Fire Bolt: the creator is opened, Fire Bolt is dropped on its start step, « Next » leads to the identity step,
  *     the name is typed (the identifier follows), « Create » writes the item into the Homebrew compendium (its attack activity kept),
@@ -19,7 +19,7 @@
  * on the bench: `npm run banc:passe -- "<Homebrew repo>/tools/scenarios/createur-etapes.mjs"` (`LANGUE=fr` for the French client).
  */
 const MODULE_ID = "dnd5e-combat";
-const FIRE_BOLT = "Compendium.dnd5e.spells24.Item.phbsplFireBolt00";
+const FIRE_BOLT = "Compendium.dnd5e.spells.Item.EOmsUcFQJTfG2oio";
 const BOLT = "scenario-rime-bolt";
 const HIDE = "scenario-ember-hide";
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));

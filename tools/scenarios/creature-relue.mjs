@@ -12,19 +12,17 @@
 const ID = "reed-lurker";
 const TEXT = `Reed Lurker
 Small Monstrosity, Unaligned
-AC 12 Initiative +2 (12)
-HP 13 (3d6 + 3)
+Armor Class 12
+Hit Points 13 (3d6 + 3)
 Speed 20 ft., Swim 30 ft.
-MOD SAVE MOD SAVE MOD SAVE
-Str 10 +0 +0 Dex 14 +2 +2 Con 12 +1 +1
-Int 2 −4 −4 Wis 12 +1 +1 Cha 4 −3 −3
-Senses Darkvision 60 ft.; Passive Perception 11
+STR DEX CON INT WIS CHA
+10 (+0) 14 (+2) 12 (+1) 2 (-4) 12 (+1) 4 (-3)
+Senses darkvision 60 ft., passive Perception 11
 Languages None
-CR 1/4 (XP 50; PB +2)
-Traits
+Challenge 1/4 (50 XP)
 Amphibious. The lurker can breathe air and water.
 Actions
-Bite. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Piercing damage.`;
+Bite. Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) piercing damage.`;
 
 export default {
   name: "homebrew — a creature read back from its biography (one paragraph per line, inert HTML)",

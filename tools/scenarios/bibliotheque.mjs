@@ -109,7 +109,8 @@ export default {
     const first = await hb("reconnaitre", { name: "Fireball", types: ["spell"], verdicts: true, rebuild: true });
     ctx.log(`name index: ${first.entries} entries built in ${first.indexMs} ms; lookup ${first.ms} ms; ${first.hits.map(h => `${h.packageTitle} › ${h.packLabel} (${h.rank}, ${h.status})`).join(" | ")}`);
     ctx.expect(first.hits.length >= 1, "Fireball already exists in the installed compendiums");
-    ctx.expect(first.hits.some(h => h.rank === "system"), "the system's SRD is among the matches");
+    ctx.expect(first.hits.some(h => h.packId === "dnd5e.spells"), "the 2014 SRD is among the matches");
+    ctx.expect(!first.hits.some(h => h.packId === "dnd5e.spells24"), "revised SRD entries are excluded");
     const ranks = first.hits.map(h => ["official", "system", "world", "module"].indexOf(h.rank));
     ctx.expect(ranks.every((r, i) => !i || r >= ranks[i - 1]), "official modules first, then the system, the world, other modules");
     ctx.expect(first.hits.slice(0, 6).every(h => h.status !== undefined), "DAS · Core's verdict read on the first matches");
